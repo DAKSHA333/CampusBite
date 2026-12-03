@@ -11,7 +11,7 @@ import java.util.function.Consumer;
 
 /** Shared persistent connection with correlation, deadlines and heartbeat. Never call request on the EDT. */
 public final class Connection implements AutoCloseable {
-    private final Socket socket = new Socket();
+    private final Socket socket = new Socket(); // socket creation ----------------------------
     private final ConcurrentHashMap<String,CompletableFuture<JsonNode>> pending = new ConcurrentHashMap<>();
     private final ScheduledExecutorService heartbeat = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().factory());
     private final Consumer<JsonNode> events;
@@ -19,6 +19,7 @@ public final class Connection implements AutoCloseable {
     private volatile boolean closed;
     public Connection(String host, int port, Consumer<JsonNode> events, Consumer<String> state) throws IOException {
         this.events = events; this.state = state;
+        // establish connection ----------------- connect() - TCP establishes the connection using the three-way handshake.
         try { socket.connect(new InetSocketAddress(host, port), 5000); socket.setTcpNoDelay(true); socket.setSoTimeout(45_000); }
         catch (IOException e) { socket.close(); heartbeat.shutdownNow(); throw e; }
         Thread.ofVirtual().start(this::readLoop);
@@ -32,7 +33,7 @@ public final class Connection implements AutoCloseable {
         String id = UUID.randomUUID().toString(); request.put("requestId", id);
         var future = new CompletableFuture<JsonNode>(); pending.put(id, future);
         try {
-            synchronized (socket) { Wire.write(socket.getOutputStream(), request); }
+            synchronized (socket) { Wire.write(socket.getOutputStream(), request); } // SENDING REQUEST - WRITE()------------------------------ 31-37
             JsonNode response = future.get(10, TimeUnit.SECONDS);
             if (!response.path("ok").asBoolean()) throw new RemoteError(response.path("error").path("code").asText(), response.path("error").path("message").asText());
             return response.path("data");
@@ -44,7 +45,7 @@ public final class Connection implements AutoCloseable {
     private void readLoop() {
         try (var in = new BufferedInputStream(socket.getInputStream())) {
             JsonNode message;
-            while ((message = Wire.read(in)) != null) {
+            while ((message = Wire.read(in)) != null) { // RECEVING REQUEST - READ() ---------------------------45-54
                 if (message.path("type").asText().equals("EVENT")) events.accept(message);
                 else {
                     var future = pending.get(message.path("requestId").asText());
@@ -66,7 +67,7 @@ public final class Connection implements AutoCloseable {
     }
     @Override public synchronized void close() {
         if (closed) return; closed = true;
-        try { socket.close(); } catch (IOException ignored) {}
+        try { socket.close(); } catch (IOException ignored) {} // CLOSING THE CLIENT SOCKET ---------------------- ! 
         heartbeat.shutdownNow();
         pending.values().forEach(f -> f.completeExceptionally(new IOException("Disconnected")));
         state.accept("Disconnected — reconnect to restore state");
