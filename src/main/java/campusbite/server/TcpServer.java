@@ -24,10 +24,11 @@ public final class TcpServer implements AutoCloseable {
     }
     public TcpServer(String host, int port, Store store, String staffCode) throws IOException {
         this.store = store; this.staffCode = staffCode;
-        listener = new ServerSocket(); listener.bind(new InetSocketAddress(host, port));
+        listener = new ServerSocket(); listener.bind(new InetSocketAddress(host, port)); //socket creation, binding , listen 
     }
     public int port() { return listener.getLocalPort(); }
     public void start() { workers.submit(this::accept); log("Listening on " + listener.getLocalSocketAddress()); }
+    // accept 
     private void accept() {
         while (!closed) {
             try {
@@ -52,7 +53,9 @@ public final class TcpServer implements AutoCloseable {
         void send(JsonNode message) {
             if (!outgoing.offer(message)) disconnect(); // bounded memory for an unresponsive peer
         }
-        void disconnect() { sessions.remove(this); try { socket.close(); } catch (IOException ignored) {} }
+        // closing socket 
+        void disconnect() { sessions.remove(this); try { socket.close(); } catch (IOException ignored) {} } 
+        // write() - After processing a request, the server sends the response back to the client using getOutputStream() and Wire.write().
         void writeLoop() {
             try {
                 while (!socket.isClosed()) {
@@ -61,6 +64,7 @@ public final class TcpServer implements AutoCloseable {
                 }
             } catch (IOException | InterruptedException e) { disconnect(); }
         }
+        //read() - Once the connection is established, the server obtains the input stream using getInputStream(). It reads requests sent by the client through our Wire.read() function.
         void run() {
             log("Connected client=" + id);
             try (socket; var in = new BufferedInputStream(socket.getInputStream())) {
@@ -71,7 +75,7 @@ public final class TcpServer implements AutoCloseable {
                     try {
                         if (!request.path("requestId").isTextual() || requestId.isBlank() || requestId.length() > 100)
                             throw new Problem("INVALID_REQUEST", "A short requestId is required.");
-                        // Do not log arbitrary user input: it may contain secrets or control characters.
+                        // Do not log arbitrary user input: it may contain secrets or control characters. req types 
                         log("Request client=" + id + " type=" + (Set.of("HELLO","PING","GET_MENU","PLACE_ORDER","GET_MY_ORDERS","GET_KITCHEN_ORDERS","UPDATE_ORDER_STATUS").contains(type) ? type : "UNKNOWN"));
                         synchronized (mutations) { handle(requestId, type, request); }
                     } catch (Problem e) {
