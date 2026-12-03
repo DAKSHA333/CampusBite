@@ -15,7 +15,7 @@ public final class Wire {
     public static JsonNode read(InputStream in) throws IOException {
         var bytes = new ByteArrayOutputStream();
         int b;
-        while ((b = in.read()) != -1 && b != '\n') {
+        while ((b = in.read()) != -1 && b != '\n') { // reading data ------------------
             if (bytes.size() >= MAX_BYTES) throw new IOException("Message exceeds 64 KiB");
             bytes.write(b);
         }
@@ -29,6 +29,7 @@ public final class Wire {
         if (node == null || !node.isObject()) throw new IOException("Expected a JSON object");
         return node;
     }
+    //How data is actually transmitted — Wire.java- Writing data-------------------------------------------33-36
     public static void write(OutputStream out, JsonNode value) throws IOException {
         byte[] bytes = JSON.writeValueAsBytes(value);
         out.write(bytes); out.write('\n'); out.flush();
